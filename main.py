@@ -7,12 +7,25 @@ Miller-Rabin test that is exact for every number below 2^64.
 import os
 from math import gcd, isqrt
 
-SMALL = [p for p in range(2, 1000) if all(p % q for q in range(2, isqrt(p) + 1))]
+def _small_primes(limit):
+    sieve = bytearray([1]) * limit
+    sieve[0] = sieve[1] = 0
+    for i in range(2, isqrt(limit - 1) + 1):
+        if sieve[i]:
+            sieve[i * i::i] = bytes(len(range(i * i, limit, i)))
+    return [i for i in range(limit) if sieve[i]]
+
+
+SMALL = _small_primes(1000)
 PRIMORIAL = 1
 for _p in SMALL:
     PRIMORIAL *= _p
 SMALL_LIMIT = 1009 * 1009  # below this, no factor under 1000 means prime
-MR_BASES = (2, 325, 9375, 28178, 450775, 9780504, 1795265022)
+
+# Deterministic Miller-Rabin base sets (Jaeschke; Sinclair for all n < 2^64).
+MR_32 = (2, 7, 61)                      # n < 4,759,123,141
+MR_40 = (2, 13, 23, 1662803)            # n < 1,122,004,669,633
+MR_64 = (2, 325, 9375, 28178, 450775, 9780504, 1795265022)
 
 
 def is_prime(n):
@@ -23,7 +36,13 @@ def is_prime(n):
     while not d & 1:
         d >>= 1
         s += 1
-    for a in MR_BASES:
+    if n < 4759123141:
+        bases = MR_32
+    elif n < 1122004669633:
+        bases = MR_40
+    else:
+        bases = MR_64
+    for a in bases:
         a %= n
         if a == 0:
             continue
@@ -53,9 +72,19 @@ def rho(n):
             k = 0
             while k < r and g == 1:
                 ys = y
-                for _ in range(m if m < r - k else r - k):
-                    y = (y * y + c) % n
-                    q = q * (x - y) % n
+                cnt = m if m < r - k else r - k
+                if cnt & 3:
+                    for _ in range(cnt):
+                        y = (y * y + c) % n
+                        q = q * (x - y) % n
+                else:
+                    # four steps per reduction of the running product
+                    for _ in range(cnt >> 2):
+                        y1 = (y * y + c) % n
+                        y2 = (y1 * y1 + c) % n
+                        y3 = (y2 * y2 + c) % n
+                        y = (y3 * y3 + c) % n
+                        q = q * (x - y1) * (x - y2) * (x - y3) * (x - y) % n
                 g = gcd(q, n)
                 k += m
             r <<= 1
