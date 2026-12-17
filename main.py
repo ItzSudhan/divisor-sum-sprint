@@ -6,6 +6,15 @@ split by a mix of Pollard's rho (Brent's cycle search, resumable) and
 Pollard's p-1 with a paired baby-step giant-step second stage. p-1 runs
 mostly inside pow(), so it cracks products of two ~31-bit primes far more
 cheaply than rho whenever either p-1 is smooth enough; rho finishes the rest.
+
+Both of those run on a whole test at once, not one number at a time: the
+numbers still to split are gathered, made pairwise coprime, and packed three
+or so to a modulus, their product. Every number in a pack walks the same rho
+sequence and shares the same squaring, and one gcd against the pack catches
+a factor of any of them, so CPython's per-operation cost is paid once a pack
+instead of once a number; the CRT keeps each number's own walk exact, and a
+pack is rebuilt (and merged with its neighbours) as its members fall. The
+p-1 second stage rides the same packing.
 """
 import os
 from math import gcd, isqrt, prod
